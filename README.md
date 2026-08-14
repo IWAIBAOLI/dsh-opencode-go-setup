@@ -1,5 +1,7 @@
 # DeepSeek Harness 接入 OpenCode Zen Go（opencode-go）
 
+**中文** | [English](./README.en.md)
+
 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 LLM provider 接到 **OpenCode Zen Go**（opencode.ai 的 Go 会员服务），让 harness 直接使用 Zen Go 的模型（DeepSeek V4 Flash / Pro、GLM、Qwen、Kimi、MiniMax、Grok 等）。
 
 > 注意：`opencode-go`（Zen Go，会员订阅）与 `opencode`（Zen，按量付费）是**两个不同的服务**，端点和计费互不相通。本指南只针对 Zen Go。
