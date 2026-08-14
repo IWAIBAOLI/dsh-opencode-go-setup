@@ -12,8 +12,10 @@
  *   node verify.mjs                  # 静态校验（无需 key）
  *   node verify.mjs --config PATH    # 指定 settings 文件
  *   node verify.mjs --live           # 额外发一个真实请求（需要 OPENCODE_API_KEY 环境变量）
- *   node verify.mjs --list-models    # 打印内嵌的 opencode-go 模型目录
+ *   node verify.mjs --list-models    # 打印 opencode-go 模型目录（优先官方发布）
  *   node verify.mjs --strict         # 把警告也当作失败（退出码 1）
+ *
+ * 模型目录优先从 pi-ai 的官方 npm 发布拉取（unpkg），失败时回退内嵌快照并告警。
  */
 
 import { readFileSync, existsSync } from 'node:fs'
@@ -21,10 +23,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 // ---------------------------------------------------------------------------
-// 内嵌的 opencode-go 目录（来源：pi-ai providers/data/opencode-go.json）
-// 更新方式：重新从 pi-ai 对应版本 dump 后替换本表。
+// 内嵌快照（仅作离线回退；优先使用运行时拉取的官方目录）
+// 来源：pi-ai providers/data/opencode-go.json
 // ---------------------------------------------------------------------------
-const CATALOG = {
+const SNAPSHOT = {
   'minimax-m3': { api: 'anthropic-messages', baseUrl: 'https://opencode.ai/zen/go', contextWindow: 1000000, maxTokens: 131072 },
   'qwen3.7-max': { api: 'anthropic-messages', baseUrl: 'https://opencode.ai/zen/go', contextWindow: 1000000, maxTokens: 65536 },
   'qwen3.7-plus': { api: 'anthropic-messages', baseUrl: 'https://opencode.ai/zen/go', contextWindow: 1000000, maxTokens: 65536 },
@@ -48,6 +50,33 @@ const API_PATH = {
   'openai-completions': '/chat/completions',
   'anthropic-messages': '/v1/messages',
   'openai-responses': '/responses',
+}
+
+// ---------------------------------------------------------------------------
+// 模型目录加载：优先官方发布，失败回退内嵌快照
+// ---------------------------------------------------------------------------
+const CATALOG_URL = 'https://unpkg.com/@earendil-works/pi-ai/dist/providers/data/opencode-go.json'
+
+let CATALOG = SNAPSHOT
+let CATALOG_SOURCE = '内嵌快照（离线回退，可能过期）'
+
+async function loadCatalog() {
+  try {
+    const res = await fetch(CATALOG_URL, { signal: AbortSignal.timeout(10000) })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    const catalog = {}
+    for (const [api, models] of Object.entries(data)) {
+      for (const [id, m] of Object.entries(models)) {
+        catalog[id] = { api, baseUrl: m.baseUrl, contextWindow: m.contextWindow, maxTokens: m.maxTokens }
+      }
+    }
+    if (Object.keys(catalog).length === 0) throw new Error('empty catalog')
+    CATALOG = catalog
+    CATALOG_SOURCE = '官方 pi-ai 发布 (unpkg)'
+  } catch (err) {
+    CATALOG_SOURCE = `内嵌快照（官方目录拉取失败: ${err.message}）`
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -239,8 +268,10 @@ function checkApiKeyEnv(block) {
 const args = process.argv.slice(2)
 const flag = (name) => args.includes(name)
 
+await loadCatalog()
+
 if (flag('--list-models')) {
-  console.log('opencode-go 目录（内嵌于本脚本，来源 pi-ai）:\n')
+  console.log(`opencode-go 模型目录（来源: ${CATALOG_SOURCE}）:\n`)
   console.log('  model'.padEnd(22) + 'api'.padEnd(22) + 'contextWindow'.padEnd(14) + 'maxTokens'.padEnd(11) + 'expected URL')
   for (const [id, m] of Object.entries(CATALOG)) {
     console.log(`  ${id.padEnd(20)} ${m.api.padEnd(20)} ${String(m.contextWindow).padEnd(12)} ${String(m.maxTokens).padEnd(9)} ${expectedUrl(m)}`)
@@ -258,7 +289,7 @@ if (!existsSync(configPath)) {
   process.exit(1)
 }
 
-console.log(`校验 ${configPath}\n`)
+console.log(`校验 ${configPath}（模型目录: ${CATALOG_SOURCE}）\n`)
 let settings
 try {
   settings = parseSettings(readFileSync(configPath, 'utf8'))
