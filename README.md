@@ -1,20 +1,20 @@
-# DeepSeek Harness 接入 OpenCode Zen Go（opencode-go）
+# Connecting DeepSeek Harness to OpenCode Zen Go (`opencode-go`)
 
-**中文** | [English](./README.en.md)
+**English** | [中文](./README.cn.md)
 
-把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 LLM provider 接到 **OpenCode Zen Go**（opencode.ai 的 Go 会员服务），让 harness 直接使用 Zen Go 的模型（DeepSeek V4 Flash / Pro、GLM、Qwen、Kimi、MiniMax、Grok 等）。
+Wire [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)'s LLM provider to **OpenCode Zen Go** (opencode.ai's Go membership service), so the harness can use Zen Go models directly (DeepSeek V4 Flash / Pro, GLM, Qwen, Kimi, MiniMax, Grok, etc.).
 
-> 注意：`opencode-go`（Zen Go，会员订阅）与 `opencode`（Zen，按量付费）是**两个不同的服务**，端点和计费互不相通。本指南只针对 Zen Go。
+> Note: `opencode-go` (Zen Go, subscription-based) and `opencode` (Zen, pay-as-you-go) are **two different services** with separate endpoints and billing. This guide covers Zen Go only.
 
-## 前置条件
+## Prerequisites
 
-- OpenCode **Zen Go** 会员（[opencode.ai](https://opencode.ai)）
-- 有效的 `OPENCODE_API_KEY`（Zen 与 Zen Go 共用同一个 key）
-- 已安装 DeepSeek Harness
+- OpenCode **Zen Go** membership ([opencode.ai](https://opencode.ai))
+- A valid `OPENCODE_API_KEY` (Zen and Zen Go share the same key)
+- DeepSeek Harness installed
 
-## 配置
+## Configuration
 
-编辑 `~/.dsh/settings.yaml`：
+Edit `~/.dsh/settings.yaml`:
 
 ```yaml
 llm-pi-ai:
@@ -25,34 +25,34 @@ llm-pi-ai:
         - id: deepseek-v4-flash
 ```
 
-把 key 写入 `~/.dsh/.credentials.yaml`（或设置环境变量 `OPENCODE_API_KEY`）：
+Put your key in `~/.dsh/.credentials.yaml` (or set the `OPENCODE_API_KEY` environment variable):
 
 ```yaml
-OPENCODE_API_KEY: sk-你的key
+OPENCODE_API_KEY: sk-your-key
 ```
 
-要点：
+Key points:
 
-- **不要设置 provider 级 `baseURL`**。pi-ai 内置目录已为每个模型带好正确端点（anthropic 协议模型走 `https://opencode.ai/zen/go`，openai 协议走 `https://opencode.ai/zen/go/v1`），provider 级 `baseURL` 会覆盖所有模型的端点，是 404 的头号来源。
-- 模型条目会与 pi-ai 目录合并：只写 `id` 即可，上下文/最大输出自动取目录值。想显式声明容量可补 `contextWindow` / `maxTokens`，但**不要超过目录值**。
-- 想用更多模型，把 id 加进 `models` 列表即可（完整清单见下文）。
-- 想让整个 harness 默认走该 provider，把 `agent-default-model.provider` 改为 `opencode-go`。
+- **Do not set a provider-level `baseURL`.** The pi-ai catalog already carries the correct endpoint for every model (anthropic-protocol models use `https://opencode.ai/zen/go`, openai-protocol models use `https://opencode.ai/zen/go/v1`). A provider-level `baseURL` overrides every model's endpoint and is the #1 source of 404s.
+- Model entries merge with the pi-ai catalog: `id` alone is enough; context window / max output tokens come from the catalog automatically. You may declare `contextWindow` / `maxTokens` explicitly, but **do not exceed the catalog values**.
+- To use more models, add their ids to the `models` list (full list below).
+- To make the harness use this provider by default, set `agent-default-model.provider` to `opencode-go`.
 
-改完重启 harness（运行中的进程会缓存旧配置）。
+Restart the harness after changing settings (the running process caches the old config).
 
-## 验证
+## Verification
 
-### 推荐：自检脚本（仓库自带，零依赖）
+### Recommended: self-check script (included, zero dependencies)
 
 ```bash
-node verify.mjs                # 静态校验配置（无需 key）
-node verify.mjs --live         # 额外发一个真实请求（需 OPENCODE_API_KEY）
-node verify.mjs --list-models  # 查看支持的模型清单
+node verify.mjs                # static config check (no key needed)
+node verify.mjs --live         # also send a real request (needs OPENCODE_API_KEY)
+node verify.mjs --list-models  # list supported models
 ```
 
-静态校验会检查：provider 名是否正确、模型 id 是否在目录里、是否误设 `baseURL`、容量是否合法，并算出每个模型的真实请求 URL。`--live` 实测通过（HTTP 200）即代表配置可用。
+The static check validates: provider name, model ids against the catalog, accidental `baseURL` mistakes, capacity sanity, and prints the real request URL for every model. `--live` passing with HTTP 200 means the config works end to end.
 
-### 手动：curl
+### Manual: curl
 
 ```bash
 curl -X POST https://opencode.ai/zen/go/v1/chat/completions \
@@ -61,34 +61,34 @@ curl -X POST https://opencode.ai/zen/go/v1/chat/completions \
   -d '{"model":"deepseek-v4-flash","messages":[{"role":"user","content":"hi"}],"max_tokens":32}'
 ```
 
-期望 `HTTP 200`，返回 `chat.completion` JSON。
+Expect `HTTP 200` with a `chat.completion` JSON response.
 
-## 支持的模型
+## Supported models
 
-完整清单以 `node verify.mjs --list-models` 输出为准：该命令运行时从 **pi-ai 的官方 npm 发布**拉取最新目录（网络不可用时回退内嵌快照并告警），不需要手工维护。
+The authoritative list is `node verify.mjs --list-models`: it fetches the latest catalog at runtime from **pi-ai's official npm release** (falls back to an embedded snapshot with a warning when offline) — no manual maintenance.
 
-当前目录按协议分组（各协议走不同端点）：
+Current catalog grouped by protocol (each protocol has its own endpoint):
 
-| 协议 | 端点 | 模型示例 |
+| Protocol | Endpoint | Example models |
 |---|---|---|
-| `openai-completions` | `https://opencode.ai/zen/go/v1/chat/completions` | deepseek-v4-flash、deepseek-v4-pro、glm-5.2、kimi-k3、qwen3.6-plus、mimo-v2.5 等 |
-| `anthropic-messages` | `https://opencode.ai/zen/go/v1/messages` | qwen3.7-plus、qwen3.8-max、minimax-m3 |
-| `openai-responses` | `https://opencode.ai/zen/go/v1/responses` | grok-4.5、gpt-5.6-luna |
+| `openai-completions` | `https://opencode.ai/zen/go/v1/chat/completions` | deepseek-v4-flash, deepseek-v4-pro, glm-5.2, kimi-k3, qwen3.6-plus, mimo-v2.5, ... |
+| `anthropic-messages` | `https://opencode.ai/zen/go/v1/messages` | qwen3.7-plus, qwen3.8-max, minimax-m3 |
+| `openai-responses` | `https://opencode.ai/zen/go/v1/responses` | grok-4.5, gpt-5.6-luna |
 
-> 免费模型（`deepseek-v4-flash-free` 等 `-free` 后缀）**不支持 Zen Go**，请求返回 `401 ModelError: not supported`；它们只在 Zen（`/zen/v1`）可用。
+> Free models (`deepseek-v4-flash-free` and other `-free` suffixed ids) are **not supported on Zen Go** — they return `401 ModelError: not supported`. They are only available on Zen (`/zen/v1`).
 
-## 常见问题
+## Troubleshooting
 
-| 现象 | 原因 | 处理 |
+| Symptom | Cause | Fix |
 |---|---|---|
-| 404，返回官网 HTML | `baseURL` 带 `/chat/completions` 被 pi-ai 二次拼接，或地址写错 | 删除 provider 级 `baseURL`，让目录端点生效 |
-| 401 `Insufficient balance` | 用了 `opencode`（Zen 按量）而非 `opencode-go` | provider 键名改为 `opencode-go`；或去 opencode.ai 充值 |
-| 401 `ModelError: not supported` | 模型 id 不属于 Zen Go（如 `-free` 模型） | 换成目录内模型，见 `node verify.mjs --list-models` |
-| 401 invalid key | key 未写入 credentials / 环境变量 | 检查 `~/.dsh/.credentials.yaml` 与 `OPENCODE_API_KEY` |
-| 模型返回 404 | 模型 id 拼写错误 | 对照 `--list-models` 输出 |
+| 404, returns the opencode.ai HTML page | `baseURL` ends with `/chat/completions` and pi-ai appends it again, or the URL is simply wrong | Remove the provider-level `baseURL`; let the catalog endpoint win |
+| 401 `Insufficient balance` | Using `opencode` (Zen pay-as-you-go) instead of `opencode-go` | Rename the provider key to `opencode-go`; or top up at opencode.ai |
+| 401 `ModelError: not supported` | Model id not part of Zen Go (e.g. `-free` models) | Use a catalog model; see `node verify.mjs --list-models` |
+| 401 invalid key | Key missing from credentials / environment | Check `~/.dsh/.credentials.yaml` and `OPENCODE_API_KEY` |
+| Model returns 404 | Typo in the model id | Compare with `--list-models` output |
 
-## 相关链接
+## Related links
 
-- [OpenCode Zen 文档](https://opencode.ai/docs/zen)
-- [pi-ai（模型目录来源）](https://github.com/earendil-works/pi-ai)
+- [OpenCode Zen docs](https://opencode.ai/docs/zen)
+- [pi-ai (model catalog source)](https://github.com/earendil-works/pi-ai)
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
