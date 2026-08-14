@@ -54,6 +54,31 @@ curl -X POST https://opencode.ai/zen/go/v1/chat/completions \
 
 期望：`HTTP 200`，返回 `chat.completion` JSON。`deepseek-v4-flash` 与 `deepseek-v4-pro` 在 Go 端点均已实测可用。
 
+## 快速自检（verify.mjs）
+
+仓库自带一个**零依赖**的校验脚本，读取 `~/.dsh/settings.yaml` 里的 `opencode-go` 配置，自动检查最常见的坑（provider 名写错、模型 id 不在目录、误设 baseURL 导致 404），并算出每个模型的真实请求 URL：
+
+```bash
+node verify.mjs                # 静态校验（无需 key）
+node verify.mjs --live         # 额外发一个真实请求（需要 OPENCODE_API_KEY 环境变量）
+node verify.mjs --list-models  # 打印内嵌的 opencode-go 模型目录（16 个）
+node verify.mjs --config PATH  # 校验指定的 settings 文件
+node verify.mjs --strict       # 把警告也当作失败（退出码 1）
+```
+
+示例输出：
+
+```
+校验 /Users/you/.dsh/settings.yaml
+
+模型:
+  ✓ deepseek-v4-flash    openai-completions   https://opencode.ai/zen/go/v1/chat/completions
+
+静态校验通过。
+```
+
+说明：脚本内嵌的模型目录来自 pi-ai 的 `opencode-go`，pi-ai 升级导致模型增删时，需要同步更新脚本里的 `CATALOG` 表（`node verify.mjs --list-models` 可随时查看当前内嵌目录）。
+
 ## 踩坑记录
 
 ### 1. provider 注册名用错服务（最隐蔽）
